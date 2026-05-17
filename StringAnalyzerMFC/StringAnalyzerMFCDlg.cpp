@@ -1,0 +1,556 @@
+﻿
+// StringAnalyzerMFCDlg.cpp: файл реализации
+//
+
+#include "pch.h"
+#include "framework.h"
+#include "StringAnalyzerMFC.h"
+#include "StringAnalyzerMFCDlg.h"
+#include "afxdialogex.h"
+#include "Mylogic.h"
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#ifdef _DEBUG
+#define new DEBUG_NEW
+#endif
+
+
+// Диалоговое окно CAboutDlg используется для описания сведений о приложении
+
+class CAboutDlg : public CDialogEx
+{
+public:
+	CAboutDlg();
+
+// Данные диалогового окна
+#ifdef AFX_DESIGN_TIME
+	enum { IDD = IDD_ABOUTBOX };
+#endif
+
+	protected:
+	virtual void DoDataExchange(CDataExchange* pDX);    // поддержка DDX/DDV
+
+// Реализация
+protected:
+	DECLARE_MESSAGE_MAP()
+};
+
+CAboutDlg::CAboutDlg() : CDialogEx(IDD_ABOUTBOX)
+{
+}
+
+void CAboutDlg::DoDataExchange(CDataExchange* pDX)
+{
+	CDialogEx::DoDataExchange(pDX);
+}
+
+BEGIN_MESSAGE_MAP(CAboutDlg, CDialogEx)
+END_MESSAGE_MAP()
+
+
+// Диалоговое окно CStringAnalyzerMFCDlg
+
+
+
+CStringAnalyzerMFCDlg::CStringAnalyzerMFCDlg(CWnd* pParent /*=nullptr*/)
+	: CDialogEx(IDD_STRINGANALYZERMFC_DIALOG, pParent)
+{
+	m_hIcon = AfxGetApp()->LoadIcon(IDR_MAINFRAME);
+}
+
+void CStringAnalyzerMFCDlg::DoDataExchange(CDataExchange* pDX)
+{
+	CDialogEx::DoDataExchange(pDX);
+}
+
+BEGIN_MESSAGE_MAP(CStringAnalyzerMFCDlg, CDialogEx)
+	ON_WM_SYSCOMMAND()
+	ON_WM_PAINT()
+	ON_WM_QUERYDRAGICON()
+	ON_EN_CHANGE(IDC_EDIT2, &CStringAnalyzerMFCDlg::OnEnChangeEdit2)
+	ON_BN_CLICKED(IDC_BUTTON1, &CStringAnalyzerMFCDlg::OnBnClickedButton1)
+	ON_BN_CLICKED(IDC_BUTTON2, &CStringAnalyzerMFCDlg::OnBnClickedButton2)
+	ON_COMMAND(ID_32771, &CStringAnalyzerMFCDlg::OnFileSave)
+	ON_COMMAND(ID_32772, &CStringAnalyzerMFCDlg::On32772)
+	ON_COMMAND(ID_FILE_SAVE_AS, &CStringAnalyzerMFCDlg::OnFileSaveAs)
+	ON_WM_SIZE()
+END_MESSAGE_MAP()
+
+
+
+// Обработчики сообщений CStringAnalyzerMFCDlg
+
+BOOL CStringAnalyzerMFCDlg::OnInitDialog()
+{
+	CDialogEx::OnInitDialog();
+	m_menu.LoadMenu(IDR_MENU1);
+	ShowWindow(SW_MAXIMIZE);
+	SetMenu(&m_menu);
+
+	// Добавление пункта "О программе..." в системное меню.
+
+	// IDM_ABOUTBOX должен быть в пределах системной команды.
+	ASSERT((IDM_ABOUTBOX & 0xFFF0) == IDM_ABOUTBOX);
+	ASSERT(IDM_ABOUTBOX < 0xF000);
+
+	CMenu* pSysMenu = GetSystemMenu(FALSE);
+	if (pSysMenu != nullptr)
+	{
+		BOOL bNameValid;
+		CString strAboutMenu;
+		bNameValid = strAboutMenu.LoadString(IDS_ABOUTBOX);
+		ASSERT(bNameValid);
+		if (!strAboutMenu.IsEmpty())
+		{
+			pSysMenu->AppendMenu(MF_SEPARATOR);
+			pSysMenu->AppendMenu(MF_STRING, IDM_ABOUTBOX, strAboutMenu);
+		}
+	}
+
+	// Задает значок для этого диалогового окна.  Среда делает это автоматически,
+	//  если главное окно приложения не является диалоговым
+	SetIcon(m_hIcon, TRUE);			// Крупный значок
+	SetIcon(m_hIcon, FALSE);		// Мелкий значок
+
+	// TODO: добавьте дополнительную инициализацию
+
+	return TRUE;  // возврат значения TRUE, если фокус не передан элементу управления
+}
+
+void CStringAnalyzerMFCDlg::OnSysCommand(UINT nID, LPARAM lParam)
+{
+	if ((nID & 0xFFF0) == IDM_ABOUTBOX)
+	{
+		CAboutDlg dlgAbout;
+		dlgAbout.DoModal();
+	}
+	else
+	{
+		CDialogEx::OnSysCommand(nID, lParam);
+	}
+}
+
+// При добавлении кнопки свертывания в диалоговое окно нужно воспользоваться приведенным ниже кодом,
+//  чтобы нарисовать значок.  Для приложений MFC, использующих модель документов или представлений,
+//  это автоматически выполняется рабочей областью.
+
+void CStringAnalyzerMFCDlg::OnPaint()
+{
+	if (IsIconic())
+	{
+		CPaintDC dc(this); // контекст устройства для рисования
+
+		SendMessage(WM_ICONERASEBKGND, reinterpret_cast<WPARAM>(dc.GetSafeHdc()), 0);
+
+		// Выравнивание значка по центру клиентского прямоугольника
+		int cxIcon = GetSystemMetrics(SM_CXICON);
+		int cyIcon = GetSystemMetrics(SM_CYICON);
+		CRect rect;
+		GetClientRect(&rect);
+		int x = (rect.Width() - cxIcon + 1) / 2;
+		int y = (rect.Height() - cyIcon + 1) / 2;
+
+		// Нарисуйте значок
+		dc.DrawIcon(x, y, m_hIcon);
+	}
+	else
+	{
+		CDialogEx::OnPaint();
+	}
+}
+
+// Система вызывает эту функцию для получения отображения курсора при перемещении
+//  свернутого окна.
+HCURSOR CStringAnalyzerMFCDlg::OnQueryDragIcon()
+{
+	return static_cast<HCURSOR>(m_hIcon);
+}
+
+
+void CStringAnalyzerMFCDlg::OnEnChangeEdit2()
+{
+	// TODO:  Если это элемент управления RICHEDIT, то элемент управления не будет
+	// send this notification unless you override the CDialogEx::OnInitDialog()
+	// функция и вызов CRichEditCtrl().SetEventMask()
+	// with the ENM_CHANGE flag ORed into the mask.
+
+	// TODO:  Добавьте код элемента управления
+}
+
+void CStringAnalyzerMFCDlg::OnBnClickedButton1()
+{
+	CString inputCString;
+
+	// Берём текст из поля ввода
+	GetDlgItemText(IDC_EDIT1, inputCString);
+
+	// CString -> std::string
+	CT2A converted(inputCString);
+	std::string inputText(converted);
+
+	// Поток для чтения строк
+	std::stringstream ss(inputText);
+
+	std::string line;
+
+	CString finalOutput;
+
+	int lineNumber = 1;
+
+	// Читаем построчно
+	while (std::getline(ss, line))
+	{
+		if (!line.empty() && line.back() == '\r')
+		{
+			line.pop_back();
+		}
+		if (line.empty())
+			continue;
+
+		Result r = analyzeString(line);
+
+		CString temp;
+
+		temp.Format(
+			_T("Строка %d:\r\n")
+			_T("Текст: %S\r\n")
+			_T("N = %d\r\n")
+			_T("K = %d\r\n")
+			_T("H = %.4f\r\n")
+			_T("Hnorm = %.4f\r\n")
+			_T("Вердикт: %S\r\n")
+			_T("Пояснение: %S\r\n")
+			_T("-----------------------------------\r\n\r\n"),
+
+			lineNumber,
+			line.c_str(),
+			r.N,
+			r.K,
+			r.H,
+			r.Hnorm,
+			r.verdict.c_str(),
+			r.explanation.c_str()
+		);
+
+		finalOutput += temp;
+
+		lineNumber++;
+	}
+
+	// Выводим всё во второе поле
+	SetDlgItemText(IDC_EDIT2, finalOutput);
+}
+void CStringAnalyzerMFCDlg::OnBnClickedButton2()
+{
+	CFileDialog dlg(
+		TRUE,
+		_T("txt"),
+		NULL,
+		OFN_FILEMUSTEXIST | OFN_HIDEREADONLY,
+		_T("Text files (*.txt)|*.txt|All files (*.*)|*.*||")
+	);
+
+	if (dlg.DoModal() != IDOK)
+		return;
+
+	CString path = dlg.GetPathName();
+
+	CFile file;
+	if (!file.Open(path, CFile::modeRead | CFile::typeBinary))
+	{
+		AfxMessageBox(_T("Не удалось открыть файл."));
+		return;
+	}
+
+	ULONGLONG fileSize = file.GetLength();
+
+	if (fileSize == 0)
+	{
+		file.Close();
+		AfxMessageBox(_T("Файл пустой."));
+		return;
+	}
+
+	std::vector<char> buffer((size_t)fileSize);
+	file.Read(buffer.data(), (UINT)fileSize);
+	file.Close();
+
+	CString text;
+
+	// UTF-8 BOM
+	if (buffer.size() >= 3 &&
+		(unsigned char)buffer[0] == 0xEF &&
+		(unsigned char)buffer[1] == 0xBB &&
+		(unsigned char)buffer[2] == 0xBF)
+	{
+		int size = MultiByteToWideChar(
+			CP_UTF8,
+			0,
+			buffer.data() + 3,
+			(int)buffer.size() - 3,
+			NULL,
+			0
+		);
+
+		MultiByteToWideChar(
+			CP_UTF8,
+			0,
+			buffer.data() + 3,
+			(int)buffer.size() - 3,
+			text.GetBuffer(size),
+			size
+		);
+
+		text.ReleaseBuffer(size);
+	}
+	// UTF-16 LE BOM
+	else if (buffer.size() >= 2 &&
+		(unsigned char)buffer[0] == 0xFF &&
+		(unsigned char)buffer[1] == 0xFE)
+	{
+		int wcharCount = ((int)buffer.size() - 2) / 2;
+		text = CString((wchar_t*)(buffer.data() + 2), wcharCount);
+	}
+	// Без BOM: сначала пробуем UTF-8
+	else
+	{
+		int size = MultiByteToWideChar(
+			CP_UTF8,
+			MB_ERR_INVALID_CHARS,
+			buffer.data(),
+			(int)buffer.size(),
+			NULL,
+			0
+		);
+
+		if (size > 0)
+		{
+			MultiByteToWideChar(
+				CP_UTF8,
+				0,
+				buffer.data(),
+				(int)buffer.size(),
+				text.GetBuffer(size),
+				size
+			);
+
+			text.ReleaseBuffer(size);
+		}
+		else
+		{
+			// Если это не UTF-8, читаем как ANSI / Windows-1251
+			size = MultiByteToWideChar(
+				CP_ACP,
+				0,
+				buffer.data(),
+				(int)buffer.size(),
+				NULL,
+				0
+			);
+
+			MultiByteToWideChar(
+				CP_ACP,
+				0,
+				buffer.data(),
+				(int)buffer.size(),
+				text.GetBuffer(size),
+				size
+			);
+
+			text.ReleaseBuffer(size);
+		}
+	}
+
+	SetDlgItemText(IDC_EDIT1, text);
+}
+
+
+void CStringAnalyzerMFCDlg::OnFileSave()
+{
+	CString text;
+	GetDlgItemText(IDC_EDIT2, text);
+
+	if (m_savePath.IsEmpty())
+	{
+		CFileDialog dlg(
+			FALSE,
+			_T("txt"),
+			_T("document.txt"),
+			OFN_HIDEREADONLY | OFN_OVERWRITEPROMPT,
+			_T("Текстовые файлы (*.txt)|*.txt|Все файлы (*.*)|*.*||")
+		);
+
+		if (dlg.DoModal() != IDOK)
+			return;
+
+		m_savePath = dlg.GetPathName();
+	}
+
+	CStdioFile file;
+
+	if (file.Open(m_savePath, CFile::modeCreate | CFile::modeWrite | CFile::typeText))
+	{
+		file.WriteString(text);
+		file.Close();
+
+		AfxMessageBox(_T("Файл сохранён"));
+	}
+	else
+	{
+		AfxMessageBox(_T("Не удалось сохранить файл"));
+	}
+}
+
+void CStringAnalyzerMFCDlg::On32772()
+{
+	// TODO: добавьте свой код обработчика команд
+	EndDialog(IDOK);
+}
+
+void CStringAnalyzerMFCDlg::OnFileSaveAs()
+{
+	// TODO: добавьте свой код обработчика команд
+	CString text;
+	GetDlgItemText(IDC_EDIT2, text);
+
+	CFileDialog dlg(
+		FALSE,
+		_T("txt"),
+		_T("document.txt"),
+		OFN_HIDEREADONLY | OFN_OVERWRITEPROMPT,
+		_T("Текстовые файлы (*.txt)|*.txt|Все файлы (*.*)|*.*||")
+	);
+
+	if (dlg.DoModal() != IDOK)
+		return;
+
+	m_savePath = dlg.GetPathName();
+
+	CStdioFile file;
+
+	if (file.Open(m_savePath, CFile::modeCreate | CFile::modeWrite | CFile::typeText))
+	{
+		file.WriteString(text);
+		file.Close();
+
+		AfxMessageBox(_T("Файл сохранён как"));
+	}
+	else
+	{
+		AfxMessageBox(_T("Не удалось сохранить файл"));
+	}
+}
+void CStringAnalyzerMFCDlg::OnSize(UINT nType, int cx, int cy)
+{
+	CDialogEx::OnSize(nType, cx, cy);
+
+	if (cx <= 0 || cy <= 0)
+		return;
+
+	CWnd* pStatic1 = GetDlgItem(IDC_STATIC1);
+	CWnd* pEdit1 = GetDlgItem(IDC_EDIT1);
+
+	CWnd* pButton1 = GetDlgItem(IDC_BUTTON1);
+	CWnd* pButton2 = GetDlgItem(IDC_BUTTON2);
+
+	CWnd* pStatic2 = GetDlgItem(IDC_STATIC2);
+	CWnd* pEdit2 = GetDlgItem(IDC_EDIT2);
+
+	CWnd* pOk = GetDlgItem(IDOK);
+	CWnd* pCancel = GetDlgItem(IDCANCEL);
+
+	if (!pStatic1 || !pEdit1 || !pButton1 || !pButton2 ||
+		!pStatic2 || !pEdit2 || !pOk || !pCancel)
+		return;
+
+	int margin = 20;
+	int gap = 10;
+
+	int staticH = 25;
+	int buttonH = 40;
+	int bottomButtonH = 40;
+
+	int y = margin;
+
+	// STATIC 1
+	pStatic1->MoveWindow(
+		margin,
+		y,
+		cx - margin * 2,
+		staticH
+	);
+
+	y += staticH + gap;
+
+	// EDIT 1
+	int edit1H = cy / 5;
+
+	pEdit1->MoveWindow(
+		margin,
+		y,
+		cx - margin * 2,
+		edit1H
+	);
+
+	y += edit1H + gap;
+
+	// BUTTONS
+	int buttonW = (cx - margin * 2 - gap) / 2;
+
+	pButton1->MoveWindow(
+		margin,
+		y,
+		buttonW,
+		buttonH
+	);
+
+	pButton2->MoveWindow(
+		margin + buttonW + gap,
+		y,
+		buttonW,
+		buttonH
+	);
+
+	y += buttonH + gap;
+
+	// STATIC 2
+	pStatic2->MoveWindow(
+		margin,
+		y,
+		cx - margin * 2,
+		staticH
+	);
+
+	y += staticH + gap;
+
+	// EDIT 2
+	int bottomArea = margin + bottomButtonH + margin;
+
+	pEdit2->MoveWindow(
+		margin,
+		y,
+		cx - margin * 2,
+		cy - y - bottomArea
+	);
+
+	// OK / CANCEL
+	int okW = 100;
+	int okY = cy - margin - bottomButtonH;
+
+	pOk->MoveWindow(
+		cx - margin - okW * 2 - gap,
+		okY,
+		okW,
+		bottomButtonH
+	);
+
+	pCancel->MoveWindow(
+		cx - margin - okW,
+		okY,
+		okW,
+		bottomButtonH
+	);
+}
