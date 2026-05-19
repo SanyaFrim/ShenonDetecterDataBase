@@ -205,7 +205,7 @@ Result analyzeString(const std::string& s) {
         r.verdict = "Предсказуемая строка";
     }
     else {
-        r.verdict = "Смешанная неопределённая строка";
+        r.verdict = "Человекочитаемая строка";
     }
 
     r.explanation = buildExplanation(r);
