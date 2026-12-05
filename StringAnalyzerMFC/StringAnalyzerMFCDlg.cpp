@@ -12,6 +12,7 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include <afxdb.h>
 
 #ifdef _DEBUG
 #define new DEBUG_NEW
@@ -179,6 +180,54 @@ void CStringAnalyzerMFCDlg::OnEnChangeEdit2()
 
 	// TODO:  Добавьте код элемента управления
 }
+CString EscapeSqlString(const CString& str)
+{
+	CString res = str;
+	res.Replace(_T("'"), _T("''"));
+	return res;
+}
+
+void CStringAnalyzerMFCDlg::SaveResultToDB(CDatabase& db, const std::string& line, const Result& r)
+{
+	CString cLine(CA2T(line.c_str()));
+	CString cVerdict(CA2T(r.verdict.c_str()));
+	CString cExplanation(CA2T(r.explanation.c_str()));
+	CString cSource = m_loadedFilePath.IsEmpty() ? _T("Ручной ввод") : m_loadedFilePath;
+
+	if (cLine.GetLength() > 950) cLine = cLine.Left(950);
+	if (cSource.GetLength() > 250) cSource = cSource.Right(250);
+	if (cExplanation.GetLength() > 490) cExplanation = cExplanation.Left(490);
+
+	cLine = EscapeSqlString(cLine);
+	cVerdict = EscapeSqlString(cVerdict);
+	cExplanation = EscapeSqlString(cExplanation);
+	cSource = EscapeSqlString(cSource);
+
+	// Форматируем дробные числа отдельно и гарантированно меняем запятую на точку
+	CString strH, strHnorm;
+	strH.Format(_T("%.6f"), r.H);
+	strHnorm.Format(_T("%.6f"), r.Hnorm);
+	strH.Replace(_T(","), _T("."));
+	strHnorm.Replace(_T(","), _T("."));
+
+	CString sql;
+	sql.Format(
+		_T("INSERT INTO ANALYSIS_LOG ")
+		_T("(SOURCE_FILE, INPUT_TEXT, CHAR_COUNT, UNIQUE_CHARS, ENTROPY, NORM_ENTROPY, VERDICT, EXPLANATION) ")
+		_T("VALUES ('%s', '%s', %d, %d, %s, %s, '%s', '%s')"),
+		(LPCTSTR)cSource,
+		(LPCTSTR)cLine,
+		r.N,
+		r.K,
+		(LPCTSTR)strH,
+		(LPCTSTR)strHnorm,
+		(LPCTSTR)cVerdict,
+		(LPCTSTR)cExplanation
+	);
+
+	db.ExecuteSQL(sql);
+}
+
 
 void CStringAnalyzerMFCDlg::OnBnClickedButton1()
 {
@@ -199,6 +248,18 @@ void CStringAnalyzerMFCDlg::OnBnClickedButton1()
 	CString finalOutput;
 
 	int lineNumber = 1;
+	CDatabase db;
+	bool dbConnected = false;
+	try
+	{
+		CString connStr = _T("DRIVER={Firebird/InterBase(r) driver};DBNAME=localhost:C:\\database\\DATABASE.FDB;UID=SYSDBA;PWD=masterkey;CHARSET=UTF8;");
+		dbConnected = db.OpenEx(connStr, CDatabase::noOdbcDialog);
+	}
+	catch (CDBException* e)
+	{
+		AfxMessageBox(_T("Ошибка подключения к БД: ") + e->m_strError);
+		e->Delete();
+	}
 
 	// Читаем построчно
 	while (std::getline(ss, line))
@@ -211,6 +272,17 @@ void CStringAnalyzerMFCDlg::OnBnClickedButton1()
 			continue;
 
 		Result r = analyzeString(line);
+		if (dbConnected)
+		{
+			try { SaveResultToDB(db, line, r); }
+			catch (CDBException* e)
+			{
+				AfxMessageBox(_T("Ошибка записи в БД: ") + e->m_strError);
+				e->Delete();
+				dbConnected = false;
+			}
+		}
+
 
 		CString temp;
 
@@ -239,7 +311,7 @@ void CStringAnalyzerMFCDlg::OnBnClickedButton1()
 
 		lineNumber++;
 	}
-
+	if (dbConnected) db.Close();
 	// Выводим всё во второе поле
 	SetDlgItemText(IDC_EDIT2, finalOutput);
 }
@@ -257,6 +329,8 @@ void CStringAnalyzerMFCDlg::OnBnClickedButton2()
 		return;
 
 	CString path = dlg.GetPathName();
+		m_loadedFilePath = path;
+
 
 	CFile file;
 	if (!file.Open(path, CFile::modeRead | CFile::typeBinary))

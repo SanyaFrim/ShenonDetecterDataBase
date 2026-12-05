@@ -1,6 +1,9 @@
 ﻿
 // StringAnalyzerMFCDlg.h: файл заголовка
 //
+#include <afxdb.h>
+#include <string>
+#include "Mylogic.h"
 
 #pragma once
 
@@ -12,6 +15,8 @@ class CStringAnalyzerMFCDlg : public CDialogEx
 public:
 	CMenu m_menu;
 	CString m_savePath;
+	CString m_loadedFilePath;
+	void SaveResultToDB(CDatabase& db, const std::string& line, const Result& r);
 	CStringAnalyzerMFCDlg(CWnd* pParent = nullptr);	// стандартный конструктор
 
 // Данные диалогового окна
