@@ -16,6 +16,8 @@ public:
 	CMenu m_menu;
 	CString m_savePath;
 	CString m_loadedFilePath;
+	int m_sessionId = -1;       // ID текущей сессии из таблицы sessions
+	int m_currentFileId = -1;   // ID загруженного файла из таблицы files (-1 если ручной ввод)
 	void SaveResultToDB(CDatabase& db, const std::string& line, const Result& r);
 	CStringAnalyzerMFCDlg(CWnd* pParent = nullptr);	// стандартный конструктор
 
@@ -46,4 +48,6 @@ public:
 	afx_msg void On32772();
 	afx_msg void OnFileSaveAs();
 	afx_msg void OnSize(UINT nType, int cx, int cy);
+	afx_msg void OnClose();
+
 };

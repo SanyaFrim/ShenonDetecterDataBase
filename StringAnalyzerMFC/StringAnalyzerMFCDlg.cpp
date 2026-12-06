@@ -78,6 +78,7 @@ BEGIN_MESSAGE_MAP(CStringAnalyzerMFCDlg, CDialogEx)
 	ON_COMMAND(ID_32772, &CStringAnalyzerMFCDlg::On32772)
 	ON_COMMAND(ID_FILE_SAVE_AS, &CStringAnalyzerMFCDlg::OnFileSaveAs)
 	ON_WM_SIZE()
+	ON_WM_CLOSE()
 END_MESSAGE_MAP()
 
 
@@ -117,6 +118,27 @@ BOOL CStringAnalyzerMFCDlg::OnInitDialog()
 	SetIcon(m_hIcon, FALSE);		// Мелкий значок
 
 	// TODO: добавьте дополнительную инициализацию
+	try
+	{
+		CDatabase db;
+		CString connStr = _T("DRIVER={Firebird/InterBase(r) driver};DBNAME=localhost:C:\\database\\DATABASE.FDB;UID=SYSDBA;PWD=masterkey;CHARSET=UTF8;");
+		if (db.OpenEx(connStr, CDatabase::noOdbcDialog))
+		{
+			db.ExecuteSQL(_T("INSERT INTO sessions (os_info) VALUES ('Windows (MFC Client)')"));
+			CRecordset rs(&db);
+			rs.Open(CRecordset::forwardOnly, _T("SELECT MAX(id) FROM sessions"));
+			if (!rs.IsEOF())
+			{
+				CString strId;
+				rs.GetFieldValue((short)0, strId);
+				m_sessionId = _ttoi(strId);
+			}
+			rs.Close();
+			db.Close();
+		}
+	}
+	catch (CDBException* e) { e->Delete(); }
+
 
 	return TRUE;  // возврат значения TRUE, если фокус не передан элементу управления
 }
@@ -187,46 +209,69 @@ CString EscapeSqlString(const CString& str)
 	return res;
 }
 
+int ExtractIntAfter(const std::string& text, const std::string& key)
+{
+	size_t pos = text.find(key);
+	if (pos == std::string::npos) return 0;
+	pos += key.length();
+	return std::atoi(text.c_str() + pos);
+}
+
 void CStringAnalyzerMFCDlg::SaveResultToDB(CDatabase& db, const std::string& line, const Result& r)
 {
 	CString cLine(CA2T(line.c_str()));
 	CString cVerdict(CA2T(r.verdict.c_str()));
-	CString cExplanation(CA2T(r.explanation.c_str()));
-	CString cSource = m_loadedFilePath.IsEmpty() ? _T("Ручной ввод") : m_loadedFilePath;
 
-	if (cLine.GetLength() > 950) cLine = cLine.Left(950);
-	if (cSource.GetLength() > 250) cSource = cSource.Right(250);
-	if (cExplanation.GetLength() > 490) cExplanation = cExplanation.Left(490);
-
+	if (cLine.GetLength() > 3800) cLine = cLine.Left(3800);
 	cLine = EscapeSqlString(cLine);
 	cVerdict = EscapeSqlString(cVerdict);
-	cExplanation = EscapeSqlString(cExplanation);
-	cSource = EscapeSqlString(cSource);
 
-	// Форматируем дробные числа отдельно и гарантированно меняем запятую на точку
+	// Извлекаем статистику символов и признаки из пояснения r.explanation
+	int letters = ExtractIntAfter(r.explanation, "букв = ");
+	int digits = ExtractIntAfter(r.explanation, "цифр = ");
+	int spaces = ExtractIntAfter(r.explanation, "пробелов = ");
+	int specials = ExtractIntAfter(r.explanation, "спецсимволов = ");
+
+	int hasRepeat = (r.explanation.find("повторяющийся шаблон") != std::string::npos) ? 1 : 0;
+	int isMonotonic = (r.explanation.find("монотон") != std::string::npos || r.verdict.find("цифровая последовательность") != std::string::npos) ? 1 : 0;
+	int isHex = (r.explanation.find("hex-символов") != std::string::npos) ? 1 : 0;
+	int isBase64 = (r.explanation.find("Base64") != std::string::npos) ? 1 : 0;
+
 	CString strH, strHnorm;
 	strH.Format(_T("%.6f"), r.H);
 	strHnorm.Format(_T("%.6f"), r.Hnorm);
 	strH.Replace(_T(","), _T("."));
 	strHnorm.Replace(_T(","), _T("."));
 
+	CString strFileId = (m_currentFileId > 0) ? CString() : _T("NULL");
+	if (m_currentFileId > 0) strFileId.Format(_T("%d"), m_currentFileId);
+
+	int sessId = (m_sessionId > 0) ? m_sessionId : 1;
+
 	CString sql;
 	sql.Format(
-		_T("INSERT INTO ANALYSIS_LOG ")
-		_T("(SOURCE_FILE, INPUT_TEXT, CHAR_COUNT, UNIQUE_CHARS, ENTROPY, NORM_ENTROPY, VERDICT, EXPLANATION) ")
-		_T("VALUES ('%s', '%s', %d, %d, %s, %s, '%s', '%s')"),
-		(LPCTSTR)cSource,
+		_T("EXECUTE PROCEDURE ADD_ANALYSIS_RECORD(%d, %s, '%s', '%s', %d, %d, %s, %s, %d, %d, %d, %d, %d, %d, %d, %d)"),
+		sessId,
+		(LPCTSTR)strFileId,
+		(LPCTSTR)cVerdict,
 		(LPCTSTR)cLine,
 		r.N,
 		r.K,
 		(LPCTSTR)strH,
 		(LPCTSTR)strHnorm,
-		(LPCTSTR)cVerdict,
-		(LPCTSTR)cExplanation
+		letters,
+		digits,
+		spaces,
+		specials,
+		hasRepeat,
+		isMonotonic,
+		isHex,
+		isBase64
 	);
 
 	db.ExecuteSQL(sql);
 }
+
 
 
 void CStringAnalyzerMFCDlg::OnBnClickedButton1()
@@ -347,6 +392,32 @@ void CStringAnalyzerMFCDlg::OnBnClickedButton2()
 		AfxMessageBox(_T("Файл пустой."));
 		return;
 	}
+	m_currentFileId = -1;
+	m_currentFileId = -1;
+	try
+	{
+		CDatabase db;
+		CString connStr = _T("DRIVER={Firebird/InterBase(r) driver};DBNAME=localhost:C:\\database\\DATABASE.FDB;UID=SYSDBA;PWD=masterkey;CHARSET=UTF8;");
+		if (db.OpenEx(connStr, CDatabase::noOdbcDialog))
+		{
+			CString safePath = EscapeSqlString(path);
+			CString sql;
+			sql.Format(_T("INSERT INTO files (filename, encoding, size_bytes) VALUES ('%s', 'UTF-8/ANSI', %I64u)"), (LPCTSTR)safePath, fileSize);
+			db.ExecuteSQL(sql);
+
+			CRecordset rs(&db);
+			rs.Open(CRecordset::forwardOnly, _T("SELECT MAX(id) FROM files"));
+			if (!rs.IsEOF())
+			{
+				CString strFileId;
+				rs.GetFieldValue((short)0, strFileId);
+				m_currentFileId = _ttoi(strFileId);
+			}
+			rs.Close();
+			db.Close();
+		}
+	}
+	catch (CDBException* e) { e->Delete(); }
 
 	std::vector<char> buffer((size_t)fileSize);
 	file.Read(buffer.data(), (UINT)fileSize);
@@ -627,4 +698,25 @@ void CStringAnalyzerMFCDlg::OnSize(UINT nType, int cx, int cy)
 		okW,
 		bottomButtonH
 	);
+
+}
+void CStringAnalyzerMFCDlg::OnClose()
+{
+	if (m_sessionId > 0)
+	{
+		try
+		{
+			CDatabase db;
+			CString connStr = _T("DRIVER={Firebird/InterBase(r) driver};DBNAME=localhost:C:\\database\\DATABASE.FDB;UID=SYSDBA;PWD=masterkey;CHARSET=UTF8;");
+			if (db.OpenEx(connStr, CDatabase::noOdbcDialog))
+			{
+				CString sql;
+				sql.Format(_T("UPDATE sessions SET end_time = CURRENT_TIMESTAMP WHERE id = %d"), m_sessionId);
+				db.ExecuteSQL(sql);
+				db.Close();
+			}
+		}
+		catch (CDBException* e) { e->Delete(); }
+	}
+	CDialogEx::OnClose();
 }
