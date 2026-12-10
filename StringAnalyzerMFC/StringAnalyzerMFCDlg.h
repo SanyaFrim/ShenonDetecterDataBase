@@ -20,7 +20,9 @@ public:
 	int m_currentFileId = -1;   // ID загруженного файла из таблицы files (-1 если ручной ввод)
 	void SaveResultToDB(CDatabase& db, const std::string& line, const Result& r);
 	CStringAnalyzerMFCDlg(CWnd* pParent = nullptr);	// стандартный конструктор
-
+	int m_userId = -1;
+	CString m_userLogin;      
+	CString m_userRole;
 // Данные диалогового окна
 #ifdef AFX_DESIGN_TIME
 	enum { IDD = IDD_STRINGANALYZERMFC_DIALOG };

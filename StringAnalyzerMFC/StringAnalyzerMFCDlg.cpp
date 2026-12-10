@@ -13,6 +13,8 @@
 #include <string>
 #include <vector>
 #include <afxdb.h>
+#include "CLoginDlg.h"
+
 
 #ifdef _DEBUG
 #define new DEBUG_NEW
@@ -90,6 +92,23 @@ END_MESSAGE_MAP()
 
 BOOL CStringAnalyzerMFCDlg::OnInitDialog()
 {
+	// 1. Показываем логин и роль в заголовке окна
+	CString title;
+	title.Format(_T("Анализатор энтропии Шеннона — Пользователь: %s [%s]"),
+		(LPCTSTR)m_userLogin, (LPCTSTR)m_userRole);
+	SetWindowText(title);
+
+	// 2. Разграничение прав: скрываем или блокируем кнопку "История из БД" для обычного юзера
+	if (m_userRole != _T("admin"))
+	{
+		CWnd* pBtnHistory = GetDlgItem(IDC_BUTTON3);
+		if (pBtnHistory)
+		{
+			pBtnHistory->EnableWindow(FALSE); // Кнопка станет серой и неактивной
+			// Либо можно вообще скрыть её: pBtnHistory->ShowWindow(SW_HIDE);
+		}
+	}
+
 	CDialogEx::OnInitDialog();
 	m_menu.LoadMenu(IDR_MENU1);
 	ShowWindow(SW_MAXIMIZE);
@@ -127,7 +146,14 @@ BOOL CStringAnalyzerMFCDlg::OnInitDialog()
 		CString connStr = _T("DRIVER={Firebird/InterBase(r) driver};DBNAME=localhost:C:\\database\\DATABASE.FDB;UID=SYSDBA;PWD=masterkey;CHARSET=UTF8;");
 		if (db.OpenEx(connStr, CDatabase::noOdbcDialog))
 		{
-			db.ExecuteSQL(_T("INSERT INTO sessions (os_info) VALUES ('Windows (MFC Client)')"));
+			CString sqlSess;
+			if (m_userId > 0)
+				sqlSess.Format(_T("INSERT INTO sessions (os_info, user_id) VALUES ('Windows (MFC Client)', %d)"), m_userId);
+			else
+				sqlSess = _T("INSERT INTO sessions (os_info) VALUES ('Windows (MFC Client)')");
+
+			db.ExecuteSQL(sqlSess);
+
 			CRecordset rs(&db);
 			rs.Open(CRecordset::forwardOnly, _T("SELECT MAX(id) FROM sessions"));
 			if (!rs.IsEOF())

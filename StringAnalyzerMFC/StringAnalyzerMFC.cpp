@@ -6,6 +6,8 @@
 #include "framework.h"
 #include "StringAnalyzerMFC.h"
 #include "StringAnalyzerMFCDlg.h"
+#include "CLoginDlg.h"
+
 
 #ifdef _DEBUG
 #define new DEBUG_NEW
@@ -40,6 +42,7 @@ CStringAnalyzerMFCApp theApp;
 
 BOOL CStringAnalyzerMFCApp::InitInstance()
 {
+
 	// InitCommonControlsEx() требуется для Windows XP, если манифест
 	// приложения использует ComCtl32.dll версии 6 или более поздней версии для включения
 	// стилей отображения.  В противном случае будет возникать сбой при создании любого окна.
@@ -70,8 +73,18 @@ BOOL CStringAnalyzerMFCApp::InitInstance()
 	// TODO: следует изменить эту строку на что-нибудь подходящее,
 	// например на название организации
 	SetRegistryKey(_T("Локальные приложения, созданные с помощью мастера приложений"));
-
+	// 1. Показываем окно авторизации
+	CLoginDlg loginDlg;
+	if (loginDlg.DoModal() != IDOK)
+	{
+		// Если нажали "Отмена" или закрыли окно крестиком — закрываем программу
+		return FALSE;
+	}
 	CStringAnalyzerMFCDlg dlg;
+	dlg.m_userId = loginDlg.m_userId;
+	dlg.m_userLogin = loginDlg.m_userLogin;
+	dlg.m_userRole = loginDlg.m_userRole;
+
 	m_pMainWnd = &dlg;
 	INT_PTR nResponse = dlg.DoModal();
 	if (nResponse == IDOK)
