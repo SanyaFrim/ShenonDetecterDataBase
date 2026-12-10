@@ -41,6 +41,7 @@ protected:
 	afx_msg HCURSOR OnQueryDragIcon();
 	DECLARE_MESSAGE_MAP()
 public:
+	afx_msg void OnBnClickedButton3();
 	afx_msg void OnEnChangeEdit2();
 	afx_msg void OnBnClickedButton1();
 	afx_msg void OnBnClickedButton2();
@@ -49,5 +50,5 @@ public:
 	afx_msg void OnFileSaveAs();
 	afx_msg void OnSize(UINT nType, int cx, int cy);
 	afx_msg void OnClose();
-
+	afx_msg void OnBnClickedButton4();
 };

@@ -72,6 +72,7 @@ BEGIN_MESSAGE_MAP(CStringAnalyzerMFCDlg, CDialogEx)
 	ON_WM_PAINT()
 	ON_WM_QUERYDRAGICON()
 	ON_EN_CHANGE(IDC_EDIT2, &CStringAnalyzerMFCDlg::OnEnChangeEdit2)
+
 	ON_BN_CLICKED(IDC_BUTTON1, &CStringAnalyzerMFCDlg::OnBnClickedButton1)
 	ON_BN_CLICKED(IDC_BUTTON2, &CStringAnalyzerMFCDlg::OnBnClickedButton2)
 	ON_COMMAND(ID_32771, &CStringAnalyzerMFCDlg::OnFileSave)
@@ -79,6 +80,8 @@ BEGIN_MESSAGE_MAP(CStringAnalyzerMFCDlg, CDialogEx)
 	ON_COMMAND(ID_FILE_SAVE_AS, &CStringAnalyzerMFCDlg::OnFileSaveAs)
 	ON_WM_SIZE()
 	ON_WM_CLOSE()
+	ON_BN_CLICKED(IDC_BUTTON3, &CStringAnalyzerMFCDlg::OnBnClickedButton3)
+	ON_BN_CLICKED(IDC_BUTTON4, &CStringAnalyzerMFCDlg::OnBnClickedButton4)
 END_MESSAGE_MAP()
 
 
@@ -600,6 +603,8 @@ void CStringAnalyzerMFCDlg::OnSize(UINT nType, int cx, int cy)
 
 	CWnd* pButton1 = GetDlgItem(IDC_BUTTON1);
 	CWnd* pButton2 = GetDlgItem(IDC_BUTTON2);
+	CWnd* pButton3 = GetDlgItem(IDC_BUTTON3);
+	CWnd* pButton4 = GetDlgItem(IDC_BUTTON4);
 
 	CWnd* pStatic2 = GetDlgItem(IDC_STATIC2);
 	CWnd* pEdit2 = GetDlgItem(IDC_EDIT2);
@@ -643,21 +648,12 @@ void CStringAnalyzerMFCDlg::OnSize(UINT nType, int cx, int cy)
 	y += edit1H + gap;
 
 	// BUTTONS
-	int buttonW = (cx - margin * 2 - gap) / 2;
+	int buttonW = (cx - margin * 2 - gap * 3) / 4;
 
-	pButton1->MoveWindow(
-		margin,
-		y,
-		buttonW,
-		buttonH
-	);
-
-	pButton2->MoveWindow(
-		margin + buttonW + gap,
-		y,
-		buttonW,
-		buttonH
-	);
+	pButton1->MoveWindow(margin, y, buttonW, buttonH);
+	pButton2->MoveWindow(margin + buttonW + gap, y, buttonW, buttonH);
+	pButton3->MoveWindow(margin + (buttonW + gap) * 2, y, buttonW, buttonH);
+	pButton4->MoveWindow(margin + (buttonW + gap) * 3, y, buttonW, buttonH);
 
 	y += buttonH + gap;
 
@@ -720,3 +716,94 @@ void CStringAnalyzerMFCDlg::OnClose()
 	}
 	CDialogEx::OnClose();
 }
+
+void CStringAnalyzerMFCDlg::OnBnClickedButton3()
+{
+	// TODO: добавьте свой код обработчика уведомлений
+	CDatabase db;
+	CString connStr = _T("DRIVER={Firebird/InterBase(r) driver};DBNAME=localhost:C:\\database\\DATABASE.FDB;UID=SYSDBA;PWD=masterkey;CHARSET=UTF8;");
+
+	try
+	{
+		if (!db.OpenEx(connStr, CDatabase::noOdbcDialog))
+			return;
+
+		// Выбираем последние 100 записей, подтягивая название вердикта и имя файла
+		CString sql = _T(
+			"SELECT FIRST 100 "
+			"a.ID, a.TEXT, a.LENGTH_N, a.UNIQUE_K, a.ENTROPY_H, a.ENTROPY_NORM, "
+			"v.NAME, f.FILENAME, a.CREATED_AT "
+			"FROM ANALYSES a "
+			"LEFT JOIN VERDICTS v ON a.VERDICT_ID = v.ID "
+			"LEFT JOIN FILES f ON a.FILE_ID = f.ID "
+			"ORDER BY a.ID DESC"
+		);
+
+		CRecordset rs(&db);
+		rs.Open(CRecordset::forwardOnly, sql);
+
+		CString historyOutput;
+		int count = 0;
+
+		while (!rs.IsEOF())
+		{
+			CString strId, strText, strN, strK, strH, strHnorm, strVerdict, strFile, strDate;
+
+			rs.GetFieldValue((short)0, strId);
+			rs.GetFieldValue((short)1, strText);
+			rs.GetFieldValue((short)2, strN);
+			rs.GetFieldValue((short)3, strK);
+			rs.GetFieldValue((short)4, strH);
+			rs.GetFieldValue((short)5, strHnorm);
+			rs.GetFieldValue((short)6, strVerdict);
+			rs.GetFieldValue((short)7, strFile);
+			rs.GetFieldValue((short)8, strDate);
+
+			if (strFile.IsEmpty())
+				strFile = _T("Ручной ввод");
+
+			CString item;
+			item.Format(
+				_T("[ID: %s] %s\r\n")
+				_T("Источник: %s\r\n")
+				_T("Текст: %s\r\n")
+				_T("N = %s | K = %s | H = %s | Hnorm = %s\r\n")
+				_T("Вердикт: %s\r\n")
+				_T("-----------------------------------\r\n\r\n"),
+				(LPCTSTR)strId,
+				(LPCTSTR)strDate,
+				(LPCTSTR)strFile,
+				(LPCTSTR)strText,
+				(LPCTSTR)strN,
+				(LPCTSTR)strK,
+				(LPCTSTR)strH,
+				(LPCTSTR)strHnorm,
+				(LPCTSTR)strVerdict
+			);
+
+			historyOutput += item;
+			count++;
+			rs.MoveNext();
+		}
+
+		rs.Close();
+		db.Close();
+
+		if (count == 0)
+			historyOutput = _T("В базе данных пока нет сохранённых записей.");
+
+		SetDlgItemText(IDC_EDIT2, historyOutput);
+	}
+	catch (CDBException* e)
+	{
+		AfxMessageBox(_T("Ошибка чтения истории из БД: ") + e->m_strError);
+		e->Delete();
+	}
+
+}
+
+void CStringAnalyzerMFCDlg::OnBnClickedButton4()
+{
+	SetDlgItemText(IDC_EDIT2, _T(""));
+}
+
