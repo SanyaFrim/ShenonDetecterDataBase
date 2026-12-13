@@ -63,61 +63,49 @@ void CLoginDlg::OnBnClickedOk()
 	CString login, password;
 	GetDlgItemText(IDC_EDIT1, login);
 	GetDlgItemText(IDC_EDIT2, password);
-
 	login.Trim();
-	if (login.IsEmpty() || password.IsEmpty())
+	login.MakeUpper();
+	if (login == L"ADMIN" || login == L"USER") login = L"ANALYZER_" + login;
+	if (login.IsEmpty() || login.GetLength() > 31 ||
+		login.SpanIncluding(L"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") != login ||
+		password.IsEmpty() || password.FindOneOf(L";{}\r\n") >= 0)
 	{
-		AfxMessageBox(_T("Введите логин и пароль."));
+		AfxMessageBox(L"Введите логин РЕД БД и пароль без символов ; { }.");
 		return;
 	}
 
-	CString safeLogin = login;
-	CString safePass = password;
-	safeLogin.Replace(_T("'"), _T("''"));
-	safePass.Replace(_T("'"), _T("''"));
-
-	CDatabase db;
-	CString connStr = _T("DRIVER={Firebird/InterBase(r) driver};DBNAME=localhost:C:\\database\\DATABASE.FDB;UID=SYSDBA;PWD=masterkey;CHARSET=UTF8;");
-
+	const bool admin = IsDlgButtonChecked(IDC_ADMIN_LOGIN) == BST_CHECKED;
+	CString connection;
+	connection.Format(L"DRIVER={Firebird/InterBase(r) driver};DBNAME=localhost:C:\\database\\DATABASE.FDB;"
+		L"CHARSET=UTF8;UID=%s;PWD=%s;ROLE=%s;", (LPCTSTR)login, (LPCTSTR)password,
+		admin ? L"APP_ADMIN" : L"APP_USER");
+	SetDlgItemText(IDC_EDIT2, L"");
 	try
 	{
-		if (!db.OpenEx(connStr, CDatabase::noOdbcDialog))
+		if (!m_db.OpenEx(connection, CDatabase::noOdbcDialog))
+		{
+			AfxMessageBox(L"Не удалось подключиться к РЕД БД.");
 			return;
-
-		CString sql;
-		sql.Format(_T("SELECT ID, ROLE FROM USERS WHERE LOGIN = '%s' AND PASSWORD_HASH = '%s'"),
-			(LPCTSTR)safeLogin, (LPCTSTR)safePass);
-
-		CRecordset rs(&db);
-		rs.Open(CRecordset::forwardOnly, sql);
-
+		}
+		CRecordset rs(&m_db);
+		rs.Open(CRecordset::forwardOnly, L"SELECT LOGIN, ROLE FROM APP_PROFILE");
 		if (!rs.IsEOF())
 		{
-			CString strId, strRole;
-			rs.GetFieldValue((short)0, strId);
-			rs.GetFieldValue((short)1, strRole);
-			strRole.Trim(); // Убираем лишние пробелы Firebird
-
-			m_userId = _ttoi(strId);
-			m_userLogin = login;
-			m_userRole = strRole;
-
+			rs.GetFieldValue((short)0, m_userLogin);
+			rs.GetFieldValue((short)1, m_userRole);
+			m_userRole.Trim();
 			rs.Close();
-			db.Close();
 			CDialogEx::OnOK();
+			return;
 		}
-		else
-		{
-			rs.Close();
-			db.Close();
-			AfxMessageBox(_T("Неверный логин или пароль!"));
-		}
+		rs.Close();
 	}
 	catch (CDBException* e)
 	{
-		AfxMessageBox(_T("Ошибка подключения к БД: ") + e->m_strError);
 		e->Delete();
 	}
+	if (m_db.IsOpen()) m_db.Close();
+	AfxMessageBox(L"Вход не выполнен. Проверьте логин, пароль, выбранную роль и доступность РЕД БД.");
 }
 
 void CLoginDlg::OnBnClickedCancel()

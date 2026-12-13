@@ -81,7 +81,7 @@ BOOL CStringAnalyzerMFCApp::InitInstance()
 		return FALSE;
 	}
 	CStringAnalyzerMFCDlg dlg;
-	dlg.m_userId = loginDlg.m_userId;
+	dlg.m_db = &loginDlg.m_db;
 	dlg.m_userLogin = loginDlg.m_userLogin;
 	dlg.m_userRole = loginDlg.m_userRole;
 
@@ -117,4 +117,3 @@ BOOL CStringAnalyzerMFCApp::InitInstance()
 	//  приложения вместо запуска генератора сообщений приложения.
 	return FALSE;
 }
-

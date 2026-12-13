@@ -82,6 +82,12 @@ BEGIN_MESSAGE_MAP(CStringAnalyzerMFCDlg, CDialogEx)
 	ON_COMMAND(ID_FILE_SAVE_AS, &CStringAnalyzerMFCDlg::OnFileSaveAs)
 	ON_WM_SIZE()
 	ON_WM_CLOSE()
+	ON_WM_DESTROY()
+	ON_EN_CHANGE(IDC_EDIT1, &CStringAnalyzerMFCDlg::OnInputChanged)
+	ON_COMMAND(ID_APP_STATS, &CStringAnalyzerMFCDlg::OnStatistics)
+	ON_COMMAND(ID_APP_USERS, &CStringAnalyzerMFCDlg::OnUsers)
+	ON_COMMAND(ID_APP_SESSIONS, &CStringAnalyzerMFCDlg::OnSessions)
+	ON_COMMAND(ID_APP_PERSONAL, &CStringAnalyzerMFCDlg::OnPersonalHistory)
 	ON_BN_CLICKED(IDC_BUTTON3, &CStringAnalyzerMFCDlg::OnBnClickedButton3)
 	ON_BN_CLICKED(IDC_BUTTON4, &CStringAnalyzerMFCDlg::OnBnClickedButton4)
 END_MESSAGE_MAP()
@@ -98,19 +104,19 @@ BOOL CStringAnalyzerMFCDlg::OnInitDialog()
 		(LPCTSTR)m_userLogin, (LPCTSTR)m_userRole);
 	SetWindowText(title);
 
-	// 2. Разграничение прав: скрываем или блокируем кнопку "История из БД" для обычного юзера
-	if (m_userRole != _T("admin"))
-	{
-		CWnd* pBtnHistory = GetDlgItem(IDC_BUTTON3);
-		if (pBtnHistory)
-		{
-			pBtnHistory->EnableWindow(FALSE); // Кнопка станет серой и неактивной
-			// Либо можно вообще скрыть её: pBtnHistory->ShowWindow(SW_HIDE);
-		}
-	}
-
 	CDialogEx::OnInitDialog();
 	m_menu.LoadMenu(IDR_MENU1);
+	if (m_userRole == L"admin")
+	{
+		m_adminMenu.CreatePopupMenu();
+		m_adminMenu.AppendMenu(MF_STRING, ID_APP_STATS, L"Статистика");
+		m_adminMenu.AppendMenu(MF_STRING, ID_APP_USERS, L"Пользователи");
+		m_adminMenu.AppendMenu(MF_STRING, ID_APP_SESSIONS, L"Сеансы");
+		m_adminMenu.AppendMenu(MF_STRING, ID_APP_PERSONAL, L"Моя история");
+		m_menu.AppendMenu(MF_POPUP, (UINT_PTR)m_adminMenu.Detach(), L"Администрирование");
+		SetDlgItemText(IDC_BUTTON3, L"Общая история");
+	}
+	else SetDlgItemText(IDC_BUTTON3, L"Моя история");
 	ShowWindow(SW_MAXIMIZE);
 	SetMenu(&m_menu);
 
@@ -139,36 +145,26 @@ BOOL CStringAnalyzerMFCDlg::OnInitDialog()
 	SetIcon(m_hIcon, TRUE);			// Крупный значок
 	SetIcon(m_hIcon, FALSE);		// Мелкий значок
 
-	// TODO: добавьте дополнительную инициализацию
 	try
 	{
-		CDatabase db;
-		CString connStr = _T("DRIVER={Firebird/InterBase(r) driver};DBNAME=localhost:C:\\database\\DATABASE.FDB;UID=SYSDBA;PWD=masterkey;CHARSET=UTF8;");
-		if (db.OpenEx(connStr, CDatabase::noOdbcDialog))
-		{
-			CString sqlSess;
-			if (m_userId > 0)
-				sqlSess.Format(_T("INSERT INTO sessions (os_info, user_id) VALUES ('Windows (MFC Client)', %d)"), m_userId);
-			else
-				sqlSess = _T("INSERT INTO sessions (os_info) VALUES ('Windows (MFC Client)')");
-
-			db.ExecuteSQL(sqlSess);
-
-			CRecordset rs(&db);
-			rs.Open(CRecordset::forwardOnly, _T("SELECT MAX(id) FROM sessions"));
-			if (!rs.IsEOF())
-			{
-				CString strId;
-				rs.GetFieldValue((short)0, strId);
-				m_sessionId = _ttoi(strId);
-			}
-			rs.Close();
-			db.Close();
-		}
+		CRecordset rs(m_db);
+		rs.Open(CRecordset::forwardOnly, L"SELECT SID FROM APP_START");
+		CString id;
+		if (!rs.IsEOF()) rs.GetFieldValue((short)0, id);
+		m_sessionId = _ttoi(id);
+		rs.Close();
 	}
-	catch (CDBException* e) { e->Delete(); }
-
-
+	catch (CDBException* e)
+	{
+		AfxMessageBox(e->m_strError);
+		e->Delete();
+	}
+	if (m_sessionId <= 0)
+	{
+		AfxMessageBox(L"Не удалось открыть сеанс.");
+		EndDialog(IDCANCEL);
+		return FALSE;
+	}
 	return TRUE;  // возврат значения TRUE, если фокус не передан элементу управления
 }
 
@@ -238,33 +234,13 @@ CString EscapeSqlString(const CString& str)
 	return res;
 }
 
-int ExtractIntAfter(const std::string& text, const std::string& key)
-{
-	size_t pos = text.find(key);
-	if (pos == std::string::npos) return 0;
-	pos += key.length();
-	return std::atoi(text.c_str() + pos);
-}
-
 void CStringAnalyzerMFCDlg::SaveResultToDB(CDatabase& db, const std::string& line, const Result& r)
 {
 	CString cLine(CA2T(line.c_str()));
 	CString cVerdict(CA2T(r.verdict.c_str()));
 
-	if (cLine.GetLength() > 3800) cLine = cLine.Left(3800);
 	cLine = EscapeSqlString(cLine);
 	cVerdict = EscapeSqlString(cVerdict);
-
-	// Извлекаем статистику символов и признаки из пояснения r.explanation
-	int letters = ExtractIntAfter(r.explanation, "букв = ");
-	int digits = ExtractIntAfter(r.explanation, "цифр = ");
-	int spaces = ExtractIntAfter(r.explanation, "пробелов = ");
-	int specials = ExtractIntAfter(r.explanation, "спецсимволов = ");
-
-	int hasRepeat = (r.explanation.find("повторяющийся шаблон") != std::string::npos) ? 1 : 0;
-	int isMonotonic = (r.explanation.find("монотон") != std::string::npos || r.verdict.find("цифровая последовательность") != std::string::npos) ? 1 : 0;
-	int isHex = (r.explanation.find("hex-символов") != std::string::npos) ? 1 : 0;
-	int isBase64 = (r.explanation.find("Base64") != std::string::npos) ? 1 : 0;
 
 	CString strH, strHnorm;
 	strH.Format(_T("%.6f"), r.H);
@@ -275,7 +251,7 @@ void CStringAnalyzerMFCDlg::SaveResultToDB(CDatabase& db, const std::string& lin
 	CString strFileId = (m_currentFileId > 0) ? CString() : _T("NULL");
 	if (m_currentFileId > 0) strFileId.Format(_T("%d"), m_currentFileId);
 
-	int sessId = (m_sessionId > 0) ? m_sessionId : 1;
+	int sessId = m_sessionId;
 
 	CString sql;
 	sql.Format(
@@ -288,14 +264,9 @@ void CStringAnalyzerMFCDlg::SaveResultToDB(CDatabase& db, const std::string& lin
 		r.K,
 		(LPCTSTR)strH,
 		(LPCTSTR)strHnorm,
-		letters,
-		digits,
-		spaces,
-		specials,
-		hasRepeat,
-		isMonotonic,
-		isHex,
-		isBase64
+		r.letters, r.digits, r.spaces, r.specials,
+		(int)r.repeatedPattern, (int)r.monotonicSequence,
+		(int)r.onlyHex, (int)r.onlyBase64Chars
 	);
 
 	db.ExecuteSQL(sql);
@@ -322,20 +293,8 @@ void CStringAnalyzerMFCDlg::OnBnClickedButton1()
 	CString finalOutput;
 
 	int lineNumber = 1;
-	CDatabase db;
-	bool dbConnected = false;
-	try
-	{
-		CString connStr = _T("DRIVER={Firebird/InterBase(r) driver};DBNAME=localhost:C:\\database\\DATABASE.FDB;UID=SYSDBA;PWD=masterkey;CHARSET=UTF8;");
-		dbConnected = db.OpenEx(connStr, CDatabase::noOdbcDialog);
-	}
-	catch (CDBException* e)
-	{
-		AfxMessageBox(_T("Ошибка подключения к БД: ") + e->m_strError);
-		e->Delete();
-	}
-
-	// Читаем построчно
+	bool dbConnected = true;
+	int skipped = 0;
 	while (std::getline(ss, line))
 	{
 		if (!line.empty() && line.back() == '\r')
@@ -346,9 +305,10 @@ void CStringAnalyzerMFCDlg::OnBnClickedButton1()
 			continue;
 
 		Result r = analyzeString(line);
-		if (dbConnected)
+		if (line.size() > 4000) ++skipped;
+		else if (dbConnected)
 		{
-			try { SaveResultToDB(db, line, r); }
+			try { SaveResultToDB(*m_db, line, r); }
 			catch (CDBException* e)
 			{
 				AfxMessageBox(_T("Ошибка записи в БД: ") + e->m_strError);
@@ -385,7 +345,8 @@ void CStringAnalyzerMFCDlg::OnBnClickedButton1()
 
 		lineNumber++;
 	}
-	if (dbConnected) db.Close();
+	if (!dbConnected) finalOutput += L"Запись прервана. Строка с ошибкой и последующие строки не сохранены.\r\n";
+	if (skipped) AfxMessageBox(L"Строки длиннее 4000 байт проанализированы без записи в базу.");
 	// Выводим всё во второе поле
 	SetDlgItemText(IDC_EDIT2, finalOutput);
 }
@@ -403,7 +364,7 @@ void CStringAnalyzerMFCDlg::OnBnClickedButton2()
 		return;
 
 	CString path = dlg.GetPathName();
-		m_loadedFilePath = path;
+
 
 
 	CFile file;
@@ -421,33 +382,12 @@ void CStringAnalyzerMFCDlg::OnBnClickedButton2()
 		AfxMessageBox(_T("Файл пустой."));
 		return;
 	}
-	m_currentFileId = -1;
-	m_currentFileId = -1;
-	try
+	if (fileSize > INT_MAX || path.GetLength() > 255)
 	{
-		CDatabase db;
-		CString connStr = _T("DRIVER={Firebird/InterBase(r) driver};DBNAME=localhost:C:\\database\\DATABASE.FDB;UID=SYSDBA;PWD=masterkey;CHARSET=UTF8;");
-		if (db.OpenEx(connStr, CDatabase::noOdbcDialog))
-		{
-			CString safePath = EscapeSqlString(path);
-			CString sql;
-			sql.Format(_T("INSERT INTO files (filename, encoding, size_bytes) VALUES ('%s', 'UTF-8/ANSI', %I64u)"), (LPCTSTR)safePath, fileSize);
-			db.ExecuteSQL(sql);
-
-			CRecordset rs(&db);
-			rs.Open(CRecordset::forwardOnly, _T("SELECT MAX(id) FROM files"));
-			if (!rs.IsEOF())
-			{
-				CString strFileId;
-				rs.GetFieldValue((short)0, strFileId);
-				m_currentFileId = _ttoi(strFileId);
-			}
-			rs.Close();
-			db.Close();
-		}
+		AfxMessageBox(L"Размер файла или длина пути превышает ограничение базы.");
+		return;
 	}
-	catch (CDBException* e) { e->Delete(); }
-
+	CString encoding = L"UTF-8";
 	std::vector<char> buffer((size_t)fileSize);
 	file.Read(buffer.data(), (UINT)fileSize);
 	file.Close();
@@ -485,6 +425,7 @@ void CStringAnalyzerMFCDlg::OnBnClickedButton2()
 		(unsigned char)buffer[0] == 0xFF &&
 		(unsigned char)buffer[1] == 0xFE)
 	{
+		encoding = L"UTF-16LE";
 		int wcharCount = ((int)buffer.size() - 2) / 2;
 		text = CString((wchar_t*)(buffer.data() + 2), wcharCount);
 	}
@@ -516,6 +457,7 @@ void CStringAnalyzerMFCDlg::OnBnClickedButton2()
 		else
 		{
 			// Если это не UTF-8, читаем как ANSI / Windows-1251
+			encoding = L"ANSI";
 			size = MultiByteToWideChar(
 				CP_ACP,
 				0,
@@ -538,7 +480,24 @@ void CStringAnalyzerMFCDlg::OnBnClickedButton2()
 		}
 	}
 
-	SetDlgItemText(IDC_EDIT1, text);
+	try
+	{
+		CString sql, id;
+		sql.Format(L"SELECT FID FROM APP_FILE('%s','%s',%I64u)",
+			(LPCTSTR)EscapeSqlString(path), (LPCTSTR)encoding, fileSize);
+		CRecordset rs(m_db);
+		rs.Open(CRecordset::forwardOnly, sql);
+		if (!rs.IsEOF()) rs.GetFieldValue((short)0, id);
+		rs.Close();
+		if (_ttoi(id) <= 0) return;
+		SetDlgItemText(IDC_EDIT1, text);
+		m_currentFileId = _ttoi(id);
+	}
+	catch (CDBException* e)
+	{
+		AfxMessageBox(e->m_strError);
+		e->Delete();
+	}
 }
 
 
@@ -638,7 +597,7 @@ void CStringAnalyzerMFCDlg::OnSize(UINT nType, int cx, int cy)
 	CWnd* pOk = GetDlgItem(IDOK);
 	CWnd* pCancel = GetDlgItem(IDCANCEL);
 
-	if (!pStatic1 || !pEdit1 || !pButton1 || !pButton2 ||
+	if (!pStatic1 || !pEdit1 || !pButton1 || !pButton2 || !pButton3 || !pButton4 ||
 		!pStatic2 || !pEdit2 || !pOk || !pCancel)
 		return;
 
@@ -722,50 +681,54 @@ void CStringAnalyzerMFCDlg::OnSize(UINT nType, int cx, int cy)
 	);
 
 }
+void CStringAnalyzerMFCDlg::OnInputChanged()
+{
+	m_currentFileId = -1;
+}
+
 void CStringAnalyzerMFCDlg::OnClose()
 {
-	if (m_sessionId > 0)
+	CDialogEx::OnClose();
+}
+
+void CStringAnalyzerMFCDlg::OnDestroy()
+{
+	if (m_sessionId > 0 && m_db && m_db->IsOpen())
 	{
 		try
 		{
-			CDatabase db;
-			CString connStr = _T("DRIVER={Firebird/InterBase(r) driver};DBNAME=localhost:C:\\database\\DATABASE.FDB;UID=SYSDBA;PWD=masterkey;CHARSET=UTF8;");
-			if (db.OpenEx(connStr, CDatabase::noOdbcDialog))
-			{
-				CString sql;
-				sql.Format(_T("UPDATE sessions SET end_time = CURRENT_TIMESTAMP WHERE id = %d"), m_sessionId);
-				db.ExecuteSQL(sql);
-				db.Close();
-			}
+			CString sql;
+			sql.Format(L"EXECUTE PROCEDURE APP_FINISH(%d)", m_sessionId);
+			m_db->ExecuteSQL(sql);
 		}
-		catch (CDBException* e) { e->Delete(); }
+		catch (CDBException* e)
+		{
+			AfxMessageBox(e->m_strError);
+			e->Delete();
+		}
 	}
-	CDialogEx::OnClose();
+	CDialogEx::OnDestroy();
 }
 
 void CStringAnalyzerMFCDlg::OnBnClickedButton3()
 {
-	// TODO: добавьте свой код обработчика уведомлений
-	CDatabase db;
-	CString connStr = _T("DRIVER={Firebird/InterBase(r) driver};DBNAME=localhost:C:\\database\\DATABASE.FDB;UID=SYSDBA;PWD=masterkey;CHARSET=UTF8;");
+	ShowHistory(m_userRole != L"admin");
+}
 
+void CStringAnalyzerMFCDlg::OnPersonalHistory()
+{
+	ShowHistory(true);
+}
+
+void CStringAnalyzerMFCDlg::ShowHistory(bool personal)
+{
 	try
 	{
-		if (!db.OpenEx(connStr, CDatabase::noOdbcDialog))
-			return;
-
-		// Выбираем последние 100 записей, подтягивая название вердикта и имя файла
-		CString sql = _T(
-			"SELECT FIRST 100 "
-			"a.ID, a.TEXT, a.LENGTH_N, a.UNIQUE_K, a.ENTROPY_H, a.ENTROPY_NORM, "
-			"v.NAME, f.FILENAME, a.CREATED_AT "
-			"FROM ANALYSES a "
-			"LEFT JOIN VERDICTS v ON a.VERDICT_ID = v.ID "
-			"LEFT JOIN FILES f ON a.FILE_ID = f.ID "
-			"ORDER BY a.ID DESC"
-		);
-
-		CRecordset rs(&db);
+		CString sql = L"SELECT FIRST 100 ID,TEXT,LENGTH_N,UNIQUE_K,ENTROPY_H,"
+			L"ENTROPY_NORM,NAME,FILENAME,CREATED_AT FROM ";
+		sql += (personal || m_userRole != L"admin") ? L"MY_ANALYSES" : L"APP_HISTORY";
+		sql += L" ORDER BY ID DESC";
+		CRecordset rs(m_db);
 		rs.Open(CRecordset::forwardOnly, sql);
 
 		CString historyOutput;
@@ -813,7 +776,7 @@ void CStringAnalyzerMFCDlg::OnBnClickedButton3()
 		}
 
 		rs.Close();
-		db.Close();
+
 
 		if (count == 0)
 			historyOutput = _T("В базе данных пока нет сохранённых записей.");
@@ -833,3 +796,51 @@ void CStringAnalyzerMFCDlg::OnBnClickedButton4()
 	SetDlgItemText(IDC_EDIT2, _T(""));
 }
 
+
+void CStringAnalyzerMFCDlg::ShowAdminReport(LPCTSTR sql, LPCTSTR headings, int columns)
+{
+	if (m_userRole != L"admin") return;
+	try
+	{
+		CRecordset rs(m_db);
+		rs.Open(CRecordset::forwardOnly, sql);
+		CString report(headings);
+		while (!rs.IsEOF())
+		{
+			report += L"\r\n";
+			for (short i = 0; i < columns; ++i)
+			{
+				CString value;
+				rs.GetFieldValue(i, value);
+				if (i) report += L"  |  ";
+				report += value.IsEmpty() ? L"—" : (LPCTSTR)value;
+			}
+			rs.MoveNext();
+		}
+		SetDlgItemText(IDC_EDIT2, report);
+	}
+	catch (CDBException* e)
+	{
+		AfxMessageBox(e->m_strError);
+		e->Delete();
+	}
+}
+
+void CStringAnalyzerMFCDlg::OnStatistics()
+{
+	ShowAdminReport(L"SELECT TOTAL_SESSIONS,TOTAL_FILES,TOTAL_ANALYSES,AVG_ENTROPY,MAX_ENTROPY FROM GET_FULL_STATS",
+		L"Сеансы  |  Файлы  |  Анализы  |  Средняя энтропия  |  Максимальная энтропия", 5);
+}
+
+void CStringAnalyzerMFCDlg::OnSessions()
+{
+	ShowAdminReport(L"SELECT FIRST 100 S.ID,U.LOGIN,S.START_TIME,S.END_TIME FROM SESSIONS S "
+		L"LEFT JOIN APP_USERS U ON U.ID=S.USER_ID ORDER BY S.ID DESC",
+		L"Сеанс  |  Пользователь  |  Начало  |  Завершение", 4);
+}
+
+void CStringAnalyzerMFCDlg::OnUsers()
+{
+	ShowAdminReport(L"SELECT ID,LOGIN,ROLE,FB_USERNAME FROM APP_USERS ORDER BY ID",
+		L"ID  |  Логин  |  Роль  |  Учётная запись РЕД БД", 4);
+}

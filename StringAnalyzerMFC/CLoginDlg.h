@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include "afxdialogex.h"
+#include <afxdb.h>
 
 
 // Диалоговое окно CLoginDlg
@@ -11,7 +12,7 @@ class CLoginDlg : public CDialogEx
 public:
 	CLoginDlg(CWnd* pParent = nullptr);   // стандартный конструктор
 	virtual ~CLoginDlg();
-	int m_userId = -1;
+	CDatabase m_db;
 	CString m_userLogin;
 	CString m_userRole;
 

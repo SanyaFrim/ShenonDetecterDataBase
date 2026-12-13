@@ -15,12 +15,20 @@ class CStringAnalyzerMFCDlg : public CDialogEx
 public:
 	CMenu m_menu;
 	CString m_savePath;
-	CString m_loadedFilePath;
+	CDatabase* m_db = nullptr; // Соединение живёт до уничтожения loginDlg
+	void OnDestroy();
+	void OnInputChanged();
+	void OnStatistics();
+	void OnUsers();
+	void OnSessions();
+	void OnPersonalHistory();
+	void ShowHistory(bool personal);
+	void ShowAdminReport(LPCTSTR sql, LPCTSTR headings, int columns);
 	int m_sessionId = -1;       // ID текущей сессии из таблицы sessions
 	int m_currentFileId = -1;   // ID загруженного файла из таблицы files (-1 если ручной ввод)
 	void SaveResultToDB(CDatabase& db, const std::string& line, const Result& r);
 	CStringAnalyzerMFCDlg(CWnd* pParent = nullptr);	// стандартный конструктор
-	int m_userId = -1;
+	CMenu m_adminMenu;
 	CString m_userLogin;      
 	CString m_userRole;
 // Данные диалогового окна
